@@ -11,6 +11,7 @@
 html, body, #map {
   margin: 0;
   height: 100%;
+  height: 100dvh;
 }
 
 body {
@@ -42,7 +43,7 @@ body {
 /* Minimal floating brand tag */
 .brand {
   position: absolute;
-  top: 12px;
+  top: calc(12px + env(safe-area-inset-top, 0px));
   left: 12px;
   z-index: 5;
   display: flex;
@@ -86,7 +87,7 @@ body {
 .legend {
   position: absolute;
   left: 12px;
-  bottom: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   z-index: 5;
   background: var(--tl-surface);
   border: 1px solid var(--tl-border);
@@ -96,10 +97,23 @@ body {
   width: 232px;
 }
 
+.legend.collapsed {
+  width: auto;
+}
+
+.legend.collapsed .legend-body,
+.legend.collapsed .legend-foot {
+  display: none;
+}
+
 .legend-head {
+  width: 100%;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
   background: var(--tl-blue);
   color: #fff;
-  padding: 6px 11px;
+  padding: 7px 11px;
   font-weight: 600;
   font-size: 12px;
   letter-spacing: 0.02em;
@@ -107,6 +121,23 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+}
+
+.legend-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.legend-chevron {
+  font-size: 11px;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+
+.legend.collapsed .legend-chevron {
+  transform: rotate(180deg);
 }
 
 .live-dot {
@@ -195,7 +226,7 @@ body {
   border-radius: 6px;
   border-top: 3px solid var(--tl-blue);
   box-shadow: 0 3px 12px rgba(0, 38, 72, 0.22);
-  max-width: 280px;
+  max-width: min(280px, calc(100vw - 32px));
 }
 
 .pop-head {

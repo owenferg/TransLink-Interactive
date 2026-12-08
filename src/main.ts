@@ -144,17 +144,53 @@ map.on("load", async () => {
   };
   requestAnimationFrame(drawTrains);
 
+  // Collapsible legend: starts collapsed on narrow/mobile screens.
+  const legendEl = document.getElementById("legend")!;
+  const legendToggle = document.getElementById("legend-toggle")!;
+  const setCollapsed = (collapsed: boolean) => {
+    legendEl.classList.toggle("collapsed", collapsed);
+    legendToggle.setAttribute("aria-expanded", String(!collapsed));
+  };
+  setCollapsed(window.innerWidth <= 640);
+  legendToggle.addEventListener("click", () => setCollapsed(!legendEl.classList.contains("collapsed")));
+
+  // Desktop hover + mobile tap-to-open popups (with a forgiving 10px tap radius).
   const popups = createPopupBuilders(getAlerts);
-  for (const [layer, buildHtml] of Object.entries(popups)) {
-    map.on("mousemove", layer, (e: any) => {
-      map.getCanvas().style.cursor = "pointer";
-      popup.setLngLat(e.lngLat).setHTML(buildHtml(e.features[0].properties)).addTo(map);
-    });
-    map.on("mouseleave", layer, () => {
-      map.getCanvas().style.cursor = "";
-      popup.remove();
-    });
+  const interactiveLayers = ["vehicles", "trains", "stops", "rapid-routes"] as const;
+  const canHover = window.matchMedia("(hover: hover)").matches;
+  let pinned = false;
+
+  if (canHover) {
+    for (const layer of interactiveLayers) {
+      map.on("mousemove", layer, (e: any) => {
+        if (pinned) return;
+        map.getCanvas().style.cursor = "pointer";
+        popup.setLngLat(e.lngLat).setHTML(popups[layer](e.features[0].properties)).addTo(map);
+      });
+      map.on("mouseleave", layer, () => {
+        map.getCanvas().style.cursor = "";
+        if (!pinned) popup.remove();
+      });
+    }
   }
+
+  map.on("click", (e: any) => {
+    const pad = canHover ? 4 : 12;
+    const box: [[number, number], [number, number]] = [
+      [e.point.x - pad, e.point.y - pad],
+      [e.point.x + pad, e.point.y + pad],
+    ];
+    const hit = map.queryRenderedFeatures(box, { layers: [...interactiveLayers] })[0];
+    if (!hit) {
+      pinned = false;
+      popup.remove();
+      return;
+    }
+    const layer = hit.layer.id as keyof typeof popups;
+    const coords = hit.geometry.type === "Point" ? hit.geometry.coordinates : e.lngLat;
+    pinned = true;
+    popup.setLngLat(coords).setHTML(popups[layer](hit.properties)).addTo(map);
+  });
 
   // Smooth bus glide animation between 20 s polls
   const shown = new Map<string, LngLat>();
