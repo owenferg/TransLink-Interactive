@@ -1,0 +1,14 @@
+{
+  "name": "translink-interactive",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Barebones live TransLink map: MapLibre + GTFS-Realtime proxy",
+  "scripts": {
+    "build-static": "node scripts/build-static.mjs",
+    "start": "node --env-file=.env server.mjs"
+  },
+  "dependencies": {
+    "gtfs-realtime-bindings": "^1.1.1"
+  }
+}
