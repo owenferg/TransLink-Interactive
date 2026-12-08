@@ -137,10 +137,8 @@ map.on("load", async () => {
   }
 
   const scheduledTrains = createTrainTracker(rail, getAlerts);
-  let trainCount = 0;
   const drawTrains = () => {
     const features = scheduledTrains();
-    trainCount = features.length;
     map.getSource("trains").setData({ type: "FeatureCollection", features });
     requestAnimationFrame(drawTrains);
   };
@@ -191,7 +189,6 @@ map.on("load", async () => {
   const bar = document.getElementById("bar")!;
   const status = document.getElementById("updated")!;
   let lastRefresh = 0;
-  let busCount = 0;
   let error: string | null = null;
 
   setInterval(() => {
@@ -200,7 +197,7 @@ map.on("load", async () => {
     if (error) {
       status.textContent = `Live data unavailable (${error}), retrying`;
     } else if (lastRefresh) {
-      status.textContent = `${busCount} live buses, ${trainCount} scheduled trains/boats (refreshed ${Math.round(since / 1000)}s ago)`;
+      status.textContent = `Refreshed ${Math.round(since / 1000)}s ago`;
     }
   }, 250);
 
@@ -211,7 +208,6 @@ map.on("load", async () => {
       if (!res.ok) throw new Error(String(res.status));
       const data: FeatureCollection<VehicleProps> = await res.json();
       animateTo(data.features);
-      busCount = data.features.length;
       error = null;
       bar.classList.remove("flash");
       void bar.offsetWidth;
