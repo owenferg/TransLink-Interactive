@@ -285,8 +285,9 @@
       const badgeStyle = (hex) => `background:${hex || "#005daa"};color:${hex?.toLowerCase() === "#ffcd00" ? "#1a2836" : "#fff"}`;
       const html = {
         vehicles: (p) => `<div class="pop-head"><span class="badge">${p.route}</span><span>${p.headsign}</span></div>` +
-          `<div>${delayText(p.delayMin)}${p.nextStop ? ` · Next: ${p.nextStop}` : ""}</div>` +
-          `<div class="pop-meta">Bus ${p.vehicle} · seen ${p.ageSec}s ago</div>`,
+          `<div>${delayText(p.delayMin)}</div>` +
+          (p.nextStop ? `<div>Next: ${p.nextStop}</div>` : "") +
+          `<div class="pop-meta">Bus ${p.vehicle}, seen ${p.ageSec}s ago</div>`,
         stops: (p) => `<div class="pop-head"><span class="badge">#${p.code}</span><span>${p.name}</span></div>` +
           `<div class="pop-meta">Text ${p.code} to 33333 for next departures</div>`,
         trains: (p) => `<div class="pop-head"><span class="badge" style="${badgeStyle(p.color)}">${p.line}</span><span>${p.headsign}</span></div>` +
@@ -340,8 +341,8 @@
       setInterval(() => {
         const since = Date.now() - lastRefresh;
         bar.style.width = `${Math.min(100, (since / REFRESH_MS) * 100)}%`;
-        if (error) status.textContent = `Live data unavailable (${error}) · retrying`;
-        else if (lastRefresh) status.textContent = `${busCount} buses (live) · ${trainCount} trains/boats (scheduled) · refreshed ${Math.round(since / 1000)}s ago`;
+        if (error) status.textContent = `Live data unavailable (${error}), retrying`;
+        else if (lastRefresh) status.textContent = `${busCount} live buses, ${trainCount} scheduled trains/boats (refreshed ${Math.round(since / 1000)}s ago)`;
       }, 250);
 
       async function refresh() {
