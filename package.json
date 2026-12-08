@@ -5,10 +5,16 @@
   "type": "module",
   "description": "Barebones live TransLink map: MapLibre + GTFS-Realtime proxy",
   "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
     "build-static": "node scripts/build-static.mjs",
+    "prestart": "npm run build",
     "start": "node --env-file=.env server.mjs"
   },
   "dependencies": {
     "gtfs-realtime-bindings": "^1.1.1"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
   }
 }

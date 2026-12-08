@@ -1,0 +1,91 @@
+export type LngLat = [number, number];
+
+export interface PointFeature<P> {
+  type: "Feature";
+  geometry: { type: "Point"; coordinates: LngLat };
+  properties: P;
+}
+
+export interface FeatureCollection<P> {
+  type: "FeatureCollection";
+  features: PointFeature<P>[];
+}
+
+export interface VehicleProps {
+  route: string;
+  headsign: string;
+  vehicle: string;
+  nextStop: string;
+  delayMin: number | null;
+  ageSec: number | null;
+  bearing: number | null;
+}
+
+export interface StopProps {
+  name: string;
+  code: string;
+}
+
+export interface TrainProps {
+  routeId: string;
+  line: string;
+  color: string;
+  bearing: number;
+  headsign: string;
+  next: string;
+  nextTime: string;
+  disrupted: boolean;
+}
+
+export interface RapidRouteProps {
+  routeId: string;
+  route: string;
+  long: string;
+  rapid: boolean;
+  color: string;
+}
+
+export interface RailShape {
+  c: LngLat[];
+  d: number[];
+}
+
+export interface RailPattern {
+  route: string;
+  shape: string;
+  stops: string[];
+  d: number[];
+}
+
+export type RailTripRow = [
+  patternIndex: number,
+  serviceId: string,
+  headsign: string,
+  times: number[],
+];
+
+export interface RailLineInfo {
+  name: string;
+  color: string;
+}
+
+export interface RailData {
+  lines: Record<string, RailLineInfo>;
+  shapes: Record<string, RailShape>;
+  patterns: RailPattern[];
+  trips: RailTripRow[];
+  services: Record<string, string[]>;
+  stopNames: Record<string, string>;
+}
+
+export interface RailAlert {
+  routeIds: string[];
+  effect: string;
+  cause: string;
+  header: string;
+}
+
+export interface AlertState {
+  disrupted: Map<string, string[]>;
+  notices: Map<string, number>;
+}

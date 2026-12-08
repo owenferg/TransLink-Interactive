@@ -1,0 +1,227 @@
+import { registerBusIcons, registerTrainIcons } from "./icons.js";
+import { createPopupBuilders } from "./popups.js";
+import { createTrainTracker } from "./trains.js";
+import type {
+  AlertState,
+  FeatureCollection,
+  LngLat,
+  PointFeature,
+  RailAlert,
+  RailData,
+  VehicleProps,
+} from "./types.js";
+
+declare const maplibregl: any;
+
+const DISRUPT_EFFECTS = new Set(["NO_SERVICE", "SIGNIFICANT_DELAYS", "DETOUR"]);
+const REFRESH_MS = 20_000;
+const GLIDE_MS = 2_000;
+
+const map = new maplibregl.Map({
+  container: "map",
+  style: "https://tiles.openfreemap.org/styles/positron",
+  center: [-123.0, 49.25],
+  zoom: 10.5,
+});
+
+const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
+
+map.on("load", async () => {
+  map.addSource("routes", { type: "geojson", data: "data/routes.geojson" });
+  map.addSource("stops", { type: "geojson", data: "data/stops.geojson" });
+  map.addSource("vehicles", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+
+  map.addLayer({
+    id: "bus-routes",
+    type: "line",
+    source: "routes",
+    filter: ["!", ["get", "rapid"]],
+    paint: {
+      "line-color": "#9aa0a8",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.4, 15, 2],
+      "line-opacity": 0.6,
+    },
+  });
+
+  map.addLayer({
+    id: "rapid-routes",
+    type: "line",
+    source: "routes",
+    filter: ["get", "rapid"],
+    paint: {
+      "line-color": ["get", "color"],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 2.5, 15, 5],
+    },
+  });
+
+  map.addLayer({
+    id: "stops",
+    type: "circle",
+    source: "stops",
+    minzoom: 13.5,
+    paint: {
+      "circle-radius": 3,
+      "circle-color": "#fff",
+      "circle-stroke-color": "#888",
+      "circle-stroke-width": 1,
+    },
+  });
+
+  registerBusIcons(map);
+  map.addLayer({
+    id: "vehicles",
+    type: "symbol",
+    source: "vehicles",
+    layout: {
+      "icon-image": [
+        "case",
+        ["==", ["get", "delayMin"], null], "tl-bus-none",
+        [">=", ["get", "delayMin"], 10], "tl-bus-verylate",
+        [">=", ["get", "delayMin"], 3], "tl-bus-late",
+        ["<=", ["get", "delayMin"], -2], "tl-bus-early",
+        "tl-bus-ontime",
+      ],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.75, 15, 1.4],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "icon-rotate": ["coalesce", ["get", "bearing"], 0],
+      "icon-rotation-alignment": "map",
+    },
+  });
+
+  // Scheduled trains/boats + rail alerts
+  const rail: RailData = await (await fetch("data/rail.json")).json();
+  registerTrainIcons(map, rail.lines);
+
+  map.addSource("trains", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer(
+    {
+      id: "trains",
+      type: "symbol",
+      source: "trains",
+      layout: {
+        "icon-image": ["case", ["get", "disrupted"], "tl-train-disrupted", ["concat", "tl-train-", ["get", "color"]]],
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 15, 1.4],
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+        "icon-rotate": ["get", "bearing"],
+        "icon-rotation-alignment": "map",
+      },
+    },
+    "vehicles",
+  );
+
+  let alerts: AlertState = { disrupted: new Map(), notices: new Map() };
+  const getAlerts = () => alerts;
+
+  async function refreshAlerts(): Promise<void> {
+    try {
+      const disrupted = new Map<string, string[]>();
+      const notices = new Map<string, number>();
+      const list: RailAlert[] = await (await fetch("/api/alerts")).json();
+      for (const a of list) {
+        for (const id of a.routeIds) {
+          if (DISRUPT_EFFECTS.has(a.effect)) {
+            const arr = disrupted.get(id) ?? [];
+            arr.push(a.header);
+            disrupted.set(id, arr);
+          } else {
+            notices.set(id, (notices.get(id) ?? 0) + 1);
+          }
+        }
+      }
+      alerts = { disrupted, notices };
+    } catch {
+      // Keep previous alerts on transient error
+    }
+  }
+
+  const scheduledTrains = createTrainTracker(rail, getAlerts);
+  let trainCount = 0;
+  const drawTrains = () => {
+    const features = scheduledTrains();
+    trainCount = features.length;
+    map.getSource("trains").setData({ type: "FeatureCollection", features });
+    requestAnimationFrame(drawTrains);
+  };
+  requestAnimationFrame(drawTrains);
+
+  const popups = createPopupBuilders(getAlerts);
+  for (const [layer, buildHtml] of Object.entries(popups)) {
+    map.on("mousemove", layer, (e: any) => {
+      map.getCanvas().style.cursor = "pointer";
+      popup.setLngLat(e.lngLat).setHTML(buildHtml(e.features[0].properties)).addTo(map);
+    });
+    map.on("mouseleave", layer, () => {
+      map.getCanvas().style.cursor = "";
+      popup.remove();
+    });
+  }
+
+  // Smooth bus glide animation between 20 s polls
+  const shown = new Map<string, LngLat>();
+  let animFrame = 0;
+
+  function animateTo(features: PointFeature<VehicleProps>[]): void {
+    cancelAnimationFrame(animFrame);
+    const legs = features.map((f) => {
+      const to = f.geometry.coordinates;
+      const from = shown.get(f.properties.vehicle) ?? to;
+      const far = Math.abs(from[0] - to[0]) + Math.abs(from[1] - to[1]) > 0.03; // ~2 km: new trip, jump
+      return { f, from: far ? to : from, to };
+    });
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / GLIDE_MS);
+      const ease = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      shown.clear();
+      for (const { f, from, to } of legs) {
+        f.geometry.coordinates = [
+          from[0] + (to[0] - from[0]) * ease,
+          from[1] + (to[1] - from[1]) * ease,
+        ];
+        shown.set(f.properties.vehicle, f.geometry.coordinates);
+      }
+      map.getSource("vehicles").setData({ type: "FeatureCollection", features });
+      if (t < 1) animFrame = requestAnimationFrame(step);
+    };
+    animFrame = requestAnimationFrame(step);
+  }
+
+  const bar = document.getElementById("bar")!;
+  const status = document.getElementById("updated")!;
+  let lastRefresh = 0;
+  let busCount = 0;
+  let error: string | null = null;
+
+  setInterval(() => {
+    const since = Date.now() - lastRefresh;
+    bar.style.width = `${Math.min(100, (since / REFRESH_MS) * 100)}%`;
+    if (error) {
+      status.textContent = `Live data unavailable (${error}), retrying`;
+    } else if (lastRefresh) {
+      status.textContent = `${busCount} live buses, ${trainCount} scheduled trains/boats (refreshed ${Math.round(since / 1000)}s ago)`;
+    }
+  }, 250);
+
+  async function refresh(): Promise<void> {
+    refreshAlerts();
+    try {
+      const res = await fetch("/api/vehicles");
+      if (!res.ok) throw new Error(String(res.status));
+      const data: FeatureCollection<VehicleProps> = await res.json();
+      animateTo(data.features);
+      busCount = data.features.length;
+      error = null;
+      bar.classList.remove("flash");
+      void bar.offsetWidth;
+      bar.classList.add("flash");
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+    lastRefresh = Date.now();
+    setTimeout(refresh, REFRESH_MS);
+  }
+
+  refresh();
+});

@@ -2,4 +2,5 @@ node_modules/
 .env
 data/
 public/data/
+public/js/
 .DS_Store
