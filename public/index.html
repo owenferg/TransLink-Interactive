@@ -227,32 +227,49 @@
                  bearing: ((Math.atan2((b[0] - a[0]) * k, b[1] - a[1]) * 180) / Math.PI + 360) % 360 };
       }
 
+      // Cache the ~80 trips active around now (rebuilt every 30 s) so we can animate at 60 fps cheaply.
+      let syncMs = 0, syncSecs = 0, activeTrips = [];
+      function syncActiveTrains(nowMs) {
+        const today = vancouverTime(nowMs), yesterday = vancouverTime(nowMs - 864e5);
+        syncMs = nowMs; syncSecs = today.secs; activeTrips = [];
+        // After midnight, yesterday's late trips are still running (times past 24:00).
+        for (const [date, offset] of [[today.date, 0], [yesterday.date, 86400]]) {
+          const running = new Set(rail.services[date] ?? []);
+          const t = today.secs + offset;
+          for (const trip of rail.trips) {
+            const times = trip[3];
+            if (running.has(trip[1]) && times[0] <= t + 60 && times[times.length - 1] >= t - 5)
+              activeTrips.push({ trip, offset });
+          }
+        }
+      }
+
       // Where every running train/boat should be right now, according to the timetable.
       function scheduledTrains() {
-        const nowMs = Date.now(), today = vancouverTime(nowMs), yesterday = vancouverTime(nowMs - 864e5);
+        const nowMs = Date.now(), elapsed = (nowMs - syncMs) / 1000;
+        if (!syncMs || elapsed >= 30 || elapsed < 0) syncActiveTrains(nowMs);
+        const curSecs = syncSecs + (nowMs - syncMs) / 1000;
         const features = [];
-        // After midnight, yesterday's late trips are still running (times past 24:00).
-        for (const [date, t] of [[today.date, today.secs], [yesterday.date, today.secs + 86400]]) {
-          const running = new Set(rail.services[date] ?? []);
-          for (const [pi, service, headsign, times] of rail.trips) {
-            if (!running.has(service) || t < times[0] || t > times[times.length - 1]) continue;
-            const pat = rail.patterns[pi];
-            let dist, next;
-            for (let k = 0; k < pat.d.length; k++) {
-              const arr = times[2 * k], dep = times[2 * k + 1];
-              if (t < arr) { // between stop k-1 and k
-                const prevDep = times[2 * k - 1], f = (t - prevDep) / Math.max(1, arr - prevDep);
-                dist = pat.d[k - 1] + f * (pat.d[k] - pat.d[k - 1]); next = k; break;
-              }
-              if (t <= dep) { dist = pat.d[k]; next = k; break; } // dwelling at stop k
+        for (const { trip, offset } of activeTrips) {
+          const [pi, , headsign, times] = trip;
+          const t = curSecs + offset;
+          if (t < times[0] || t > times[times.length - 1]) continue;
+          const pat = rail.patterns[pi];
+          let dist, next;
+          for (let k = 0; k < pat.d.length; k++) {
+            const arr = times[2 * k], dep = times[2 * k + 1];
+            if (t < arr) { // between stop k-1 and k
+              const prevDep = times[2 * k - 1], f = (t - prevDep) / Math.max(1, arr - prevDep);
+              dist = pat.d[k - 1] + f * (pat.d[k] - pat.d[k - 1]); next = k; break;
             }
-            const line = rail.lines[pat.route];
-            const { coords, bearing } = pointAlong(rail.shapes[pat.shape], dist);
-            features.push({ type: "Feature", geometry: { type: "Point", coordinates: coords }, properties: {
-              routeId: pat.route, line: line.name, color: line.color, bearing: Math.round(bearing),
-              headsign: headsign.replace(/^.*?\bTo\b/, "to"), // "Expo Line To King George" → "to King George"
-              next: rail.stopNames[pat.stops[next]], nextTime: clock(times[2 * next]), disrupted: disrupted.has(pat.route) } });
+            if (t <= dep) { dist = pat.d[k]; next = k; break; } // dwelling at stop k
           }
+          const line = rail.lines[pat.route];
+          const { coords, bearing } = pointAlong(rail.shapes[pat.shape], dist);
+          features.push({ type: "Feature", geometry: { type: "Point", coordinates: coords }, properties: {
+            routeId: pat.route, line: line.name, color: line.color, bearing: Math.round(bearing * 10) / 10,
+            headsign: headsign.replace(/^.*?\bTo\b/, "to"), // "Expo Line To King George" → "to King George"
+            next: rail.stopNames[pat.stops[next]], nextTime: clock(times[2 * next]), disrupted: disrupted.has(pat.route) } });
         }
         return features;
       }
@@ -260,9 +277,9 @@
       const drawTrains = () => {
         const features = scheduledTrains(); trainCount = features.length;
         map.getSource("trains").setData({ type: "FeatureCollection", features });
+        requestAnimationFrame(drawTrains);
       };
-      drawTrains();
-      setInterval(drawTrains, 500); // computed locally, so they can move continuously
+      requestAnimationFrame(drawTrains);
 
       const delayText = (d) => d == null || d === "null" ? "No prediction" : d === 0 ? "On time" : d > 0 ? `${d} min late` : `${-d} min early`;
       const badgeStyle = (hex) => `background:${hex || "#005daa"};color:${hex?.toLowerCase() === "#ffcd00" ? "#1a2836" : "#fff"}`;
