@@ -9,7 +9,8 @@
     "watch": "tsc --watch",
     "build-static": "node scripts/build-static.mjs",
     "prestart": "npm run build",
-    "start": "node --env-file=.env server.mjs"
+    "start": "node --env-file=.env server.mjs",
+    "deploy": "npm run build && cp data/lookup.json data/shapes.json public/data/ && npx wrangler deploy"
   },
   "dependencies": {
     "gtfs-realtime-bindings": "^1.1.1"
