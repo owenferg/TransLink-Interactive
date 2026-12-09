@@ -3,11 +3,11 @@ import type { RailLineInfo } from "./types.js";
 type IconLayer = [inset: number, color: string];
 
 export const BUS_COLORS: Record<string, string> = {
-  ontime: "#2b8a3e",
-  late: "#f08c00",
-  verylate: "#c92a2a",
-  early: "#1c7ed6",
-  none: "#868e96",
+  ontime: "#009e73",
+  late: "#e69f00",
+  verylate: "#882255",
+  early: "#3a5fcd",
+  none: "#d0d0d0",
 };
 
 // Crisp rectangular icons drawn at 2x with a dark outline + white outer casing
