@@ -22,6 +22,11 @@ const map = new maplibregl.Map({
   style: "https://tiles.openfreemap.org/styles/positron",
   center: [-123.0, 49.25],
   zoom: 10.5,
+  // Metro Vancouver, from Bowen Island to Maple Ridge/Langley and the US border to Lions Bay
+  maxBounds: [
+    [-123.45, 48.95],
+    [-122.15, 49.55],
+  ],
 });
 
 const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
