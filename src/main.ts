@@ -20,8 +20,12 @@ const GLIDE_MS = 2_000;
 const map = new maplibregl.Map({
   container: "map",
   style: "https://tiles.openfreemap.org/styles/positron",
-  center: [-123.0, 49.25],
-  zoom: 10.5,
+  // Opens fitted to the whole network, Horseshoe Bay/Bowen Island to the WCE in Mission
+  bounds: [
+    [-123.43, 49.0],
+    [-122.3, 49.48],
+  ],
+  fitBoundsOptions: { padding: 20 },
   // Metro Vancouver, from Bowen Island to Maple Ridge/Langley and the US border to Lions Bay
   maxBounds: [
     [-123.45, 48.95],
