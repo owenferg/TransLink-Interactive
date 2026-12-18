@@ -37,10 +37,14 @@ const map = new maplibregl.Map({
 // don't cover them. Zoomed in, the vehicles move on top of the names. Between ZOOMED_OUT and ZOOMED_IN
 // a copy of each vehicle layer underneath the names fades out while the original on top fades in.
 // The names always sit above the route lines and stops, with a wide, soft halo zoomed out that
-// tightens to Positron's own 1px halo zoomed in.
+// tightens to Positron's own 1px halo zoomed in. Very zoomed in, the big city and town names fade away,
+// leaving the neighbourhood names.
 const ZOOMED_OUT = 11.5;
 const ZOOMED_IN = 12.5;
 const PLACE_LABEL_LAYERS = ["label_other", "label_village", "label_town", "label_city", "label_city_capital"];
+const CITY_LABEL_LAYERS = ["label_town", "label_city", "label_city_capital"];
+const CITY_FADE_START = 13;
+const CITY_FADE_END = 14;
 const VEHICLE_LAYERS = ["trains", "vehicles"];
 const UNDER = "-under";
 
@@ -54,6 +58,11 @@ function layerLabels(): void {
     map.setPaintProperty(id, "text-halo-width", byZoom(ZOOMED_OUT, 6, ZOOMED_IN, 1));
     map.setPaintProperty(id, "text-halo-blur", byZoom(ZOOMED_OUT, 4, ZOOMED_IN, 1));
     map.setPaintProperty(id, "text-halo-color", byZoom(ZOOMED_OUT, "rgba(255,255,255,0.85)", ZOOMED_IN, "#fff"));
+    if (CITY_LABEL_LAYERS.includes(id)) {
+      map.setPaintProperty(id, "text-opacity", byZoom(CITY_FADE_START, 1, CITY_FADE_END, 0));
+      // Hidden past the fade, so the invisible names don't keep street names from being placed
+      map.setLayerZoomRange(id, map.getLayer(id)!.minzoom ?? 0, CITY_FADE_END);
+    }
   }
 
   // Vehicle icons ignore placement, so the two copies never hide each other or the names
