@@ -280,14 +280,12 @@ map.on("load", async () => {
     animFrame = requestAnimationFrame(step);
   }
 
-  const bar = document.getElementById("bar")!;
   const status = document.getElementById("updated")!;
   let lastRefresh = 0;
   let error: string | null = null;
 
   setInterval(() => {
     const since = Date.now() - lastRefresh;
-    bar.style.width = `${Math.min(100, (since / REFRESH_MS) * 100)}%`;
     if (error) {
       status.textContent = `Live data unavailable (${error}), retrying`;
     } else if (lastRefresh) {
@@ -303,9 +301,6 @@ map.on("load", async () => {
       const data: FeatureCollection<VehicleProps> = await res.json();
       animateTo(data.features);
       error = null;
-      bar.classList.remove("flash");
-      void bar.offsetWidth;
-      bar.classList.add("flash");
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
     }

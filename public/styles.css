@@ -19,27 +19,6 @@ body {
   color: var(--tl-ink);
 }
 
-/* Top refresh progress bar */
-#bar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 3px;
-  width: 0;
-  background: var(--tl-blue);
-  opacity: 0.8;
-  z-index: 10;
-}
-
-#bar.flash {
-  animation: flash 0.8s ease-out;
-}
-
-@keyframes flash {
-  from { opacity: 1; height: 5px; background: var(--tl-yellow); }
-  to { opacity: 0.8; height: 3px; background: var(--tl-blue); }
-}
-
 /* Minimal floating brand tag */
 .brand {
   position: absolute;
