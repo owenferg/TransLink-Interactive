@@ -51,8 +51,8 @@ function layerLabels(): void {
   const labels = PLACE_LABEL_LAYERS.filter((id) => map.getLayer(id));
   for (const id of labels) {
     map.moveLayer(id, VEHICLE_LAYERS[0]);
-    map.setPaintProperty(id, "text-halo-width", byZoom(ZOOMED_OUT, 4, ZOOMED_IN, 1));
-    map.setPaintProperty(id, "text-halo-blur", byZoom(ZOOMED_OUT, 3, ZOOMED_IN, 1));
+    map.setPaintProperty(id, "text-halo-width", byZoom(ZOOMED_OUT, 6, ZOOMED_IN, 1));
+    map.setPaintProperty(id, "text-halo-blur", byZoom(ZOOMED_OUT, 4, ZOOMED_IN, 1));
     map.setPaintProperty(id, "text-halo-color", byZoom(ZOOMED_OUT, "rgba(255,255,255,0.85)", ZOOMED_IN, "#fff"));
   }
 
