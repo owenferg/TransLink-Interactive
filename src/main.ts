@@ -33,6 +33,42 @@ const map = new maplibregl.Map({
   ],
 });
 
+// Zoomed out, city and neighbourhood names sit above everything, so the buses, trains and boats
+// don't cover them. Zoomed in, the vehicles move on top of the names. Between ZOOMED_OUT and ZOOMED_IN
+// a copy of each vehicle layer underneath the names fades out while the original on top fades in.
+// The names always sit above the route lines and stops, with a wide, soft halo zoomed out that
+// tightens to Positron's own 1px halo zoomed in.
+const ZOOMED_OUT = 11.5;
+const ZOOMED_IN = 12.5;
+const PLACE_LABEL_LAYERS = ["label_other", "label_village", "label_town", "label_city", "label_city_capital"];
+const VEHICLE_LAYERS = ["trains", "vehicles"];
+const UNDER = "-under";
+
+const byZoom = (from: number, fromValue: unknown, to: number, toValue: unknown) =>
+  ["interpolate", ["linear"], ["zoom"], from, fromValue, to, toValue];
+
+function layerLabels(): void {
+  const labels = PLACE_LABEL_LAYERS.filter((id) => map.getLayer(id));
+  for (const id of labels) {
+    map.moveLayer(id, VEHICLE_LAYERS[0]);
+    map.setPaintProperty(id, "text-halo-width", byZoom(ZOOMED_OUT, 4, ZOOMED_IN, 1));
+    map.setPaintProperty(id, "text-halo-blur", byZoom(ZOOMED_OUT, 3, ZOOMED_IN, 1));
+    map.setPaintProperty(id, "text-halo-color", byZoom(ZOOMED_OUT, "rgba(255,255,255,0.85)", ZOOMED_IN, "#fff"));
+  }
+
+  // Vehicle icons ignore placement, so the two copies never hide each other or the names
+  const styleLayers = map.getStyle().layers;
+  for (const id of VEHICLE_LAYERS) {
+    const layer = styleLayers.find((l: { id: string }) => l.id === id);
+    map.addLayer(
+      { ...layer, id: id + UNDER, maxzoom: ZOOMED_IN, paint: { ...layer.paint, "icon-opacity": byZoom(ZOOMED_OUT, 1, ZOOMED_IN, 0) } },
+      labels[0],
+    );
+    map.setLayerZoomRange(id, ZOOMED_OUT, 24);
+    map.setPaintProperty(id, "icon-opacity", byZoom(ZOOMED_OUT, 0, ZOOMED_IN, 1));
+  }
+}
+
 const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
 
 map.on("load", async () => {
@@ -120,6 +156,8 @@ map.on("load", async () => {
     "vehicles",
   );
 
+  layerLabels();
+
   let alerts: AlertState = { disrupted: new Map(), notices: new Map() };
   const getAlerts = () => alerts;
 
@@ -166,15 +204,18 @@ map.on("load", async () => {
   // Desktop hover + mobile tap-to-open popups (with a forgiving 10px tap radius).
   const popups = createPopupBuilders(getAlerts);
   const interactiveLayers = ["vehicles", "trains", "stops", "rapid-routes"] as const;
+  type Interactive = (typeof interactiveLayers)[number];
+  const queryLayers = [...interactiveLayers, ...VEHICLE_LAYERS.map((id) => id + UNDER)];
+  const popupFor = (layerId: string) => popups[layerId.replace(UNDER, "") as Interactive];
   const canHover = window.matchMedia("(hover: hover)").matches;
   let pinned = false;
 
   if (canHover) {
-    for (const layer of interactiveLayers) {
+    for (const layer of queryLayers) {
       map.on("mousemove", layer, (e: any) => {
         if (pinned) return;
         map.getCanvas().style.cursor = "pointer";
-        popup.setLngLat(e.lngLat).setHTML(popups[layer](e.features[0].properties)).addTo(map);
+        popup.setLngLat(e.lngLat).setHTML(popupFor(layer)(e.features[0].properties)).addTo(map);
       });
       map.on("mouseleave", layer, () => {
         map.getCanvas().style.cursor = "";
@@ -189,16 +230,15 @@ map.on("load", async () => {
       [e.point.x - pad, e.point.y - pad],
       [e.point.x + pad, e.point.y + pad],
     ];
-    const hit = map.queryRenderedFeatures(box, { layers: [...interactiveLayers] })[0];
+    const hit = map.queryRenderedFeatures(box, { layers: queryLayers })[0];
     if (!hit) {
       pinned = false;
       popup.remove();
       return;
     }
-    const layer = hit.layer.id as keyof typeof popups;
     const coords = hit.geometry.type === "Point" ? hit.geometry.coordinates : e.lngLat;
     pinned = true;
-    popup.setLngLat(coords).setHTML(popups[layer](hit.properties)).addTo(map);
+    popup.setLngLat(coords).setHTML(popupFor(hit.layer.id)(hit.properties)).addTo(map);
   });
 
   // Smooth bus glide animation between 20 s polls
