@@ -1,0 +1,39 @@
+name: deploy
+
+# Merges to main go live on tl.owenferg.com. Pull requests get the same build as a dry run.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never run two deploys at once, and let one that has started finish
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The transit data isn't in git, so build it from TransLink's current GTFS feed
+      - run: npm run build-static
+      - name: Dry run
+        if: github.ref != 'refs/heads/main'
+        run: npm run deploy -- --dry-run
+      - name: Deploy
+        if: github.ref == 'refs/heads/main'
+        run: npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
