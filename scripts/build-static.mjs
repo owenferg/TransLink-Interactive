@@ -18,7 +18,7 @@ if (!res.ok) throw new Error(`GTFS download failed: ${res.status}`);
 const zip = join(root, "data", "gtfs.zip");
 writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
 rmSync(tmp, { recursive: true, force: true });
-execFileSync("unzip", ["-oq", zip, "routes.txt", "trips.txt", "stops.txt", "shapes.txt", "feed_info.txt",
+execFileSync("unzip", ["-oq", zip, "routes.txt", "trips.txt", "stops.txt", "shapes.txt",
   "stop_times.txt", "calendar.txt", "calendar_dates.txt", "-d", tmp]);
 
 // Minimal CSV reader (handles quoted fields).
@@ -156,14 +156,17 @@ for (const [tripId, st] of Object.entries(railStopTimes)) {
 // Which rail service_ids run on each date (calendar.txt + calendar_dates.txt exceptions).
 const railServiceIds = new Set(railTripRows.map((r) => r[1]));
 const days = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-const calendar = readCsv("calendar.txt").filter((c) => railServiceIds.has(c.service_id));
+const allCalendar = readCsv("calendar.txt");
+const calendar = allCalendar.filter((c) => railServiceIds.has(c.service_id));
 const exceptions = {};
 for (const e of readCsv("calendar_dates.txt")) if (railServiceIds.has(e.service_id)) (exceptions[e.date] ??= []).push(e);
 const services = {};
-const feedInfo = readCsv("feed_info.txt")[0];
+// The feed doesn't always include feed_info.txt, so take its date range from the calendar.
+const feedStart = allCalendar.map((c) => c.start_date).sort()[0];
+const feedEnd = allCalendar.map((c) => c.end_date).sort().at(-1);
 const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, "");
 const parseYmd = (s) => new Date(Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8)));
-for (let d = parseYmd(feedInfo.feed_start_date); d <= parseYmd(feedInfo.feed_end_date); d.setUTCDate(d.getUTCDate() + 1)) {
+for (let d = parseYmd(feedStart); d <= parseYmd(feedEnd); d.setUTCDate(d.getUTCDate() + 1)) {
   const date = ymd(d), on = new Set();
   for (const c of calendar) if (c[days[d.getUTCDay()]] === "1" && c.start_date <= date && date <= c.end_date) on.add(c.service_id);
   for (const e of exceptions[date] ?? []) e.exception_type === "1" ? on.add(e.service_id) : on.delete(e.service_id);
@@ -174,10 +177,9 @@ const lines = Object.fromEntries([...railRouteIds].map((id) => [id, { name: rout
 writeFileSync(join(root, "public", "data", "rail.json"), JSON.stringify({ lines, shapes: railShapes, patterns, trips: railTripRows, services, stopNames: railStopNames }));
 console.log(`  ${railTripRows.length} rail/ferry trips, ${patterns.length} stop patterns, ${Object.keys(railShapes).length} shapes`);
 
-const feed = feedInfo;
 writeFileSync(join(root, "public", "data", "routes.geojson"), JSON.stringify({ type: "FeatureCollection", features: routeFeatures }));
 writeFileSync(join(root, "public", "data", "stops.geojson"), JSON.stringify({ type: "FeatureCollection", features: stopFeatures }));
-writeFileSync(join(root, "data", "lookup.json"), JSON.stringify({ feedVersion: feed?.feed_version, routes, trips: tripLookup, stops: stopLookup }));
+writeFileSync(join(root, "data", "lookup.json"), JSON.stringify({ routes, trips: tripLookup, stops: stopLookup }));
 writeFileSync(join(root, "data", "shapes.json"), JSON.stringify(shapes)); // used by the server to orient buses
 rmSync(tmp, { recursive: true, force: true });
-console.log(`Done: ${routeFeatures.length} route lines, ${stopFeatures.length} stops, ${trips.length} trips (feed ${feed?.feed_version}).`);
+console.log(`Done: ${routeFeatures.length} route lines, ${stopFeatures.length} stops, ${trips.length} trips (${feedStart} to ${feedEnd}).`);
