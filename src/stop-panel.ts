@@ -1,4 +1,4 @@
-import { clearSelection, subscribe, toggleRoute } from "./selection.js";
+import { clearSelection, getSelection, subscribe, toggleRoute } from "./selection.js";
 import type { SelectedStop } from "./selection.js";
 import type { PointFeature, StopProps } from "./types.js";
 
@@ -91,7 +91,6 @@ export function createStopPanel(map: any): StopPanel {
       }),
     );
     el("stop-empty").hidden = hasBuses;
-    hint.hidden = !hasBuses || !stop.code;
     hint.textContent = `Text ${stop.code} to 33333 for next departures`;
     panel.hidden = false;
     el("stop-body").scrollTop = 0;
@@ -116,6 +115,7 @@ export function createStopPanel(map: any): StopPanel {
       if (selected) chip.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
     detail.hidden = route === null;
+    hint.hidden = route !== null || !stop?.code || !stop.routes.length;
   });
 
   el("stop-close").addEventListener("click", clearSelection);
@@ -123,9 +123,25 @@ export function createStopPanel(map: any): StopPanel {
     if (e.key === "Escape") clearSelection();
   });
 
-  // Lets the stylesheet lift the legend and map attribution above the sheet
+  // When the sheet grows over a stop that was in view above it, moves the stop back into view.
+  // A stop the user has panned away from stays where it is.
+  function keepStopAbove(previousHeight: number): void {
+    const { stop } = getSelection();
+    const { bottom } = coveredPadding();
+    if (!stop || !previousHeight || bottom <= previousHeight) return;
+    const { clientWidth, clientHeight } = map.getContainer();
+    const { x, y } = map.project(stop.coordinates);
+    const wasInView = x >= 0 && x <= clientWidth && y >= 0 && y <= clientHeight - previousHeight;
+    if (wasInView && y > clientHeight - bottom - STOP_MARGIN) revealStop(stop);
+  }
+
+  let height = 0;
   new ResizeObserver(() => {
-    document.documentElement.style.setProperty("--stop-panel-height", `${panel.offsetHeight}px`);
+    const previousHeight = height;
+    height = panel.offsetHeight;
+    // Lets the stylesheet lift the legend and map attribution above the sheet
+    document.documentElement.style.setProperty("--stop-panel-height", `${height}px`);
+    keepStopAbove(previousHeight);
   }).observe(panel);
 
   return { detail, coveredPadding };
