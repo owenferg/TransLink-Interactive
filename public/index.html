@@ -40,6 +40,22 @@
       <div>Positions refresh every 20 s</div>
     </div>
   </div>
+  <section class="stop-panel" id="stop-panel" aria-labelledby="stop-name" hidden>
+    <header class="stop-head">
+      <div>
+        <h2 id="stop-name" tabindex="-1"></h2>
+        <div class="stop-code" id="stop-code"></div>
+      </div>
+      <button type="button" class="stop-close" id="stop-close" aria-label="Close stop">✕</button>
+    </header>
+    <div class="stop-body" id="stop-body">
+      <div class="stop-routes" id="stop-routes" role="group" aria-label="Bus routes at this stop"></div>
+      <div class="stop-empty" id="stop-empty">No bus routes stop here</div>
+      <!-- Shown only while a route is selected -->
+      <div class="stop-detail" id="stop-detail" hidden></div>
+      <div class="stop-hint" id="stop-hint"></div>
+    </div>
+  </section>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
