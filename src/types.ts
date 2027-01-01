@@ -22,8 +22,12 @@ export interface VehicleProps {
 }
 
 export interface StopProps {
+  /** GTFS stop_id, as used by GTFS-Realtime (not the number on the sign, that's `code`). */
+  id: string;
   name: string;
   code: string;
+  /** Bus routes serving the stop. MapLibre turns this into a JSON string on rendered features. */
+  routes: string[] | string;
 }
 
 export interface TrainProps {

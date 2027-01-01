@@ -1,5 +1,7 @@
 import { registerBusIcons, registerTrainIcons } from "./icons.js";
 import { createPopupBuilders } from "./popups.js";
+import { clearSelection, selectStop } from "./selection.js";
+import { createStopPanel, stopFromFeature } from "./stop-panel.js";
 import { createTrainTracker } from "./trains.js";
 import type {
   AlertState,
@@ -121,6 +123,8 @@ map.on("load", async () => {
     },
   });
 
+  createStopPanel(map);
+
   registerBusIcons(map);
   map.addLayer({
     id: "vehicles",
@@ -239,10 +243,16 @@ map.on("load", async () => {
       [e.point.x - pad, e.point.y - pad],
       [e.point.x + pad, e.point.y + pad],
     ];
-    const hit = map.queryRenderedFeatures(box, { layers: queryLayers })[0];
-    if (!hit) {
+    const hits = map.queryRenderedFeatures(box, { layers: queryLayers });
+    // Several things can be in reach of a tap (a bus at a stop, stops across the street), so take the closest
+    const distance = (f: any) => map.project(f.geometry.coordinates).dist(e.point);
+    const points = hits.filter((f: any) => f.geometry.type === "Point");
+    const hit = points.length ? points.reduce((a: any, b: any) => (distance(b) < distance(a) ? b : a)) : hits[0];
+    if (!hit || hit.layer.id === "stops") {
       pinned = false;
       popup.remove();
+      if (hit) selectStop(stopFromFeature(hit));
+      else clearSelection();
       return;
     }
     const coords = hit.geometry.type === "Point" ? hit.geometry.coordinates : e.lngLat;

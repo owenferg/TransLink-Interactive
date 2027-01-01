@@ -1,5 +1,5 @@
 // Downloads TransLink's static GTFS and turns it into:
-//   public/data/stops.geojson   – every stop (point)
+//   public/data/stops.geojson   – every stop (point) with the bus routes that serve it
 //   public/data/routes.geojson  – one line per route + direction (most-used shape)
 //   data/lookup.json            – trip/route/stop lookups the server uses to label vehicles
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
@@ -75,19 +75,8 @@ for (const [k, uses] of Object.entries(shapeUse)) {
 // Draw rapid lines on top.
 routeFeatures.sort((a, b) => a.properties.rapid - b.properties.rapid);
 
-console.log("Building stops…");
 const stops = readCsv("stops.txt");
-const stopLookup = {};
-const stopFeatures = [];
-for (const s of stops) {
-  stopLookup[s.stop_id] = s.stop_name;
-  if (s.location_type && s.location_type !== "0") continue; // skip parent stations / entrances
-  stopFeatures.push({
-    type: "Feature",
-    properties: { name: s.stop_name, code: s.stop_code },
-    geometry: { type: "Point", coordinates: [round(+s.stop_lon), round(+s.stop_lat)] },
-  });
-}
+const allCalendar = readCsv("calendar.txt");
 
 // ---- Scheduled SkyTrain / SeaBus / WCE --------------------------------------------
 // TransLink publishes no live positions for these, so the page places them from the
@@ -99,8 +88,15 @@ const railTrips = new Map(trips.filter((t) => railRouteIds.has(t.route_id)).map(
 const stopById = Object.fromEntries(stops.map((s) => [s.stop_id, s]));
 const toSecs = (s) => { const [h, m, x] = s.trim().split(":").map(Number); return h * 3600 + m * 60 + x; };
 
-// stop_times.txt is ~90 MB, so scan it line by line and keep only rail rows.
+// Bus route number of each trip, leaving out trips from schedules that have already ended.
+const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, "");
+const yesterday = ymd(new Date(Date.now() - 864e5)); // a day of slack for time zones and after-midnight trips
+const ended = new Set(allCalendar.filter((c) => c.end_date < yesterday).map((c) => c.service_id));
+const busTrips = new Map(trips.filter((t) => !railRouteIds.has(t.route_id) && !ended.has(t.service_id)).map((t) => [t.trip_id, routes[t.route_id].name]));
+
+// stop_times.txt is ~90 MB, so scan it line by line, keeping rail rows and the bus routes at each stop.
 const railStopTimes = {}; // trip_id -> [[seq, stop_id, arr, dep]]
+const stopRoutes = {}; // stop_id -> Set of bus route numbers
 {
   const lines = readFileSync(join(tmp, "stop_times.txt"), "utf8").split(/\r?\n/);
   const head = lines[0].replace(/^﻿/, "").split(",");
@@ -108,10 +104,28 @@ const railStopTimes = {}; // trip_id -> [[seq, stop_id, arr, dep]]
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
     const tripId = line.slice(0, line.indexOf(","));
-    if (!railTrips.has(tripId)) continue;
+    const bus = busTrips.get(tripId);
+    if (!bus && !railTrips.has(tripId)) continue;
     const c = line.split(",");
+    if (bus) { (stopRoutes[c[iStop]] ??= new Set()).add(bus); continue; }
     (railStopTimes[tripId] ??= []).push([+c[iSeq], c[iStop], toSecs(c[iArr]), toSecs(c[iDep])]);
   }
+}
+
+console.log("Building stops…");
+// 2, 10, 99, then RapidBus (R1, R2), then NightBus (N8, N10).
+const routeGroup = (name) => (/^\d/.test(name) ? 0 : name.startsWith("R") ? 1 : 2);
+const byRoute = (a, b) => routeGroup(a) - routeGroup(b) || a.localeCompare(b, "en", { numeric: true });
+const stopLookup = {};
+const stopFeatures = [];
+for (const s of stops) {
+  stopLookup[s.stop_id] = s.stop_name;
+  if (s.location_type && s.location_type !== "0") continue; // skip parent stations / entrances
+  stopFeatures.push({
+    type: "Feature",
+    properties: { id: s.stop_id, name: s.stop_name, code: s.stop_code, routes: [...(stopRoutes[s.stop_id] ?? [])].sort(byRoute) },
+    geometry: { type: "Point", coordinates: [round(+s.stop_lon), round(+s.stop_lat)] },
+  });
 }
 
 // Planar metres, good enough at Vancouver's latitude.
@@ -156,7 +170,6 @@ for (const [tripId, st] of Object.entries(railStopTimes)) {
 // Which rail service_ids run on each date (calendar.txt + calendar_dates.txt exceptions).
 const railServiceIds = new Set(railTripRows.map((r) => r[1]));
 const days = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-const allCalendar = readCsv("calendar.txt");
 const calendar = allCalendar.filter((c) => railServiceIds.has(c.service_id));
 const exceptions = {};
 for (const e of readCsv("calendar_dates.txt")) if (railServiceIds.has(e.service_id)) (exceptions[e.date] ??= []).push(e);
@@ -164,7 +177,6 @@ const services = {};
 // The feed doesn't always include feed_info.txt, so take its date range from the calendar.
 const feedStart = allCalendar.map((c) => c.start_date).sort()[0];
 const feedEnd = allCalendar.map((c) => c.end_date).sort().at(-1);
-const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, "");
 const parseYmd = (s) => new Date(Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8)));
 for (let d = parseYmd(feedStart); d <= parseYmd(feedEnd); d.setUTCDate(d.getUTCDate() + 1)) {
   const date = ymd(d), on = new Set();
