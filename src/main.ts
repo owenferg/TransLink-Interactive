@@ -3,6 +3,7 @@ import { createLocateControl } from "./locate.js";
 import { createPopupBuilders } from "./popups.js";
 import { clearSelection, selectStop } from "./selection.js";
 import { createStopPanel, stopFromFeature } from "./stop-panel.js";
+import { createTextLink } from "./text-link.js";
 import { createTrainTracker } from "./trains.js";
 import type {
   AlertState,
@@ -132,6 +133,7 @@ map.on("load", async () => {
 
   const stopPanel = createStopPanel(map);
   createLocateControl(map, { coveredPadding: stopPanel.coveredPadding, stops });
+  createTextLink(stopPanel.detail);
 
   registerBusIcons(map);
   map.addLayer({
