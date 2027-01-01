@@ -92,7 +92,6 @@ export function createLocateControl(map: any, options: LocateOptions): LocateCon
   const emptyCollection = { type: "FeatureCollection", features: [] };
 
   map.addSource("user-accuracy", { type: "geojson", data: emptyCollection });
-  map.addSource("user-location", { type: "geojson", data: emptyCollection });
 
   const beforeStops = map.getLayer("stops") ? "stops" : undefined;
   map.addLayer(
@@ -101,7 +100,7 @@ export function createLocateControl(map: any, options: LocateOptions): LocateCon
       type: "fill",
       source: "user-accuracy",
       paint: {
-        "fill-color": "#0070d2",
+        "fill-color": "#147aff",
         "fill-opacity": 0.14,
       },
     },
@@ -113,7 +112,7 @@ export function createLocateControl(map: any, options: LocateOptions): LocateCon
       type: "line",
       source: "user-accuracy",
       paint: {
-        "line-color": "#0070d2",
+        "line-color": "#147aff",
         "line-opacity": 0.35,
         "line-width": 1.5,
       },
@@ -121,27 +120,11 @@ export function createLocateControl(map: any, options: LocateOptions): LocateCon
     beforeStops,
   );
 
-  map.addLayer({
-    id: "user-location-halo",
-    type: "circle",
-    source: "user-location",
-    paint: {
-      "circle-radius": 11,
-      "circle-color": "#0070d2",
-      "circle-opacity": 0.22,
-    },
-  });
-  map.addLayer({
-    id: "user-location",
-    type: "circle",
-    source: "user-location",
-    paint: {
-      "circle-radius": 6.5,
-      "circle-color": "#0070d2",
-      "circle-stroke-color": "#ffffff",
-      "circle-stroke-width": 2.5,
-    },
-  });
+  const dot = document.createElement("div");
+  dot.className = "user-location";
+  dot.setAttribute("role", "img");
+  dot.innerHTML = '<div class="user-location-pulse"></div><div class="user-location-dot"></div>';
+  const marker = new maplibregl.Marker({ element: dot, anchor: "center" });
 
   let busStopsPromise: Promise<SelectedStop[]> | null = null;
   let busy = false;
@@ -168,12 +151,6 @@ export function createLocateControl(map: any, options: LocateOptions): LocateCon
   }
 
   function updateUserLayers(loc: UserLocation | null): void {
-    const pointData = loc
-      ? {
-          type: "FeatureCollection",
-          features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: loc.coordinates } }],
-        }
-      : emptyCollection;
     const ringData =
       loc && loc.accuracy > 0
         ? {
@@ -187,7 +164,12 @@ export function createLocateControl(map: any, options: LocateOptions): LocateCon
             ],
           }
         : emptyCollection;
-    map.getSource("user-location").setData(pointData);
+    if (loc) {
+      marker.setLngLat(loc.coordinates).addTo(map);
+      dot.setAttribute("aria-label", "Your location"); // addTo() sets a generic one
+    } else {
+      marker.remove();
+    }
     map.getSource("user-accuracy").setData(ringData);
   }
 
