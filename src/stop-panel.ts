@@ -4,6 +4,8 @@ import type { PointFeature, StopProps } from "./types.js";
 
 /** Space to keep between the selected stop and the edges of the visible map, in pixels. */
 const STOP_MARGIN = 72;
+/** Phones show this many routes in one row, and split more over two. */
+const SINGLE_ROW_ROUTES = 5;
 
 export interface StopPanel {
   /** Shown only while a route is selected. The panel never changes what's inside it. */
@@ -76,6 +78,8 @@ export function createStopPanel(map: any): StopPanel {
     name.textContent = stop.name;
     el("stop-code").textContent = stop.code ? `Stop ${stop.code}` : "";
     routes.hidden = !hasBuses;
+    const count = stop.routes.length;
+    routes.style.setProperty("--columns", String(count > SINGLE_ROW_ROUTES ? Math.ceil(count / 2) : count));
     routes.replaceChildren(
       ...stop.routes.map((route) => {
         const chip = document.createElement("button");
@@ -91,6 +95,7 @@ export function createStopPanel(map: any): StopPanel {
     hint.textContent = `Text ${stop.code} to 33333 for next departures`;
     panel.hidden = false;
     el("stop-body").scrollTop = 0;
+    routes.scrollLeft = 0;
     name.focus({ preventScroll: true });
   }
 
@@ -105,7 +110,11 @@ export function createStopPanel(map: any): StopPanel {
         panel.hidden = true;
       }
     }
-    for (const chip of routes.children) chip.setAttribute("aria-pressed", String(chip.textContent === route));
+    for (const chip of routes.children) {
+      const selected = chip.textContent === route;
+      chip.setAttribute("aria-pressed", String(selected));
+      if (selected) chip.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
     detail.hidden = route === null;
   });
 
