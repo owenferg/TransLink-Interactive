@@ -73,7 +73,7 @@ export function createStopPanel(map: any): StopPanel {
     const dy = overshoot(y, clientHeight - bottom);
     if (dx || dy) {
       const id = ++activePan;
-      map.panBy([dx, dy]);
+      map.panBy([dx, dy], {}, { mover: "stop-panel" });
       map.once("moveend", () => {
         if (activePan === id) activePan = 0;
       });
