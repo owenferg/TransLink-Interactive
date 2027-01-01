@@ -2,6 +2,7 @@ import { registerBusIcons, registerTrainIcons } from "./icons.js";
 import { createPopupBuilders } from "./popups.js";
 import { clearSelection, selectStop } from "./selection.js";
 import { createStopPanel, stopFromFeature } from "./stop-panel.js";
+import { createTextLink } from "./text-link.js";
 import { createTrainTracker } from "./trains.js";
 import type {
   AlertState,
@@ -123,7 +124,8 @@ map.on("load", async () => {
     },
   });
 
-  createStopPanel(map);
+  const stopPanel = createStopPanel(map);
+  createTextLink(stopPanel.detail);
 
   registerBusIcons(map);
   map.addLayer({
