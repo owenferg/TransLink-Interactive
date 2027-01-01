@@ -125,8 +125,7 @@ export function createArrivalsView(detail: HTMLElement): ArrivalsView {
     const row1 = el("div", "arrivals-skel-row");
     row1.append(el("span", "arrivals-skel-eta"), el("span", "arrivals-skel-meta"));
     const row2 = el("div", "arrivals-skel-line");
-    const row3 = el("div", "arrivals-skel-line arrivals-skel-short");
-    skel.append(row1, row2, row3);
+    skel.append(row1, row2);
     root.replaceChildren(skel);
   }
 

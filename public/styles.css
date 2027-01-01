@@ -257,7 +257,8 @@ body {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  max-height: 50dvh;
+  /* Short phones get a little more than half, enough for one arrival and the text link */
+  max-height: max(50dvh, min(350px, 60dvh));
   background: #fff;
   border-radius: 14px 14px 0 0;
   border-top: 3px solid var(--tl-blue);
@@ -386,8 +387,8 @@ body {
 
 .arrivals {
   box-sizing: border-box;
-  min-height: 136px;
-  padding: 10px 12px;
+  min-height: 78px;
+  padding: 8px 12px;
   border: 1px solid var(--tl-border);
   border-radius: 8px;
   background: #f4f7fa;
@@ -592,7 +593,7 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: 114px;
+  min-height: 56px;
   gap: 3px;
 }
 
@@ -640,7 +641,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 114px;
+  min-height: 56px;
   justify-content: center;
 }
 
@@ -674,10 +675,6 @@ body {
 .arrivals-skel-line {
   width: 72%;
   height: 13px;
-}
-
-.arrivals-skel-short {
-  width: 48%;
 }
 
 @keyframes arrivals-shimmer {
