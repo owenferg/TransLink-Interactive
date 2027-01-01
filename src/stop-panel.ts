@@ -62,15 +62,22 @@ export function createStopPanel(map: any): StopPanel {
   }
 
   // Pans just enough to bring the stop out from under the panel
+  let activePan = 0;
   function revealStop(stop: SelectedStop): void {
-    if (map.isMoving()) return; // whoever is moving the map decides where it ends up
+    if (map.isMoving() && !activePan) return; // whoever is moving the map decides where it ends up
     const { clientWidth, clientHeight } = map.getContainer();
     const { right, bottom } = coveredPadding();
     const { x, y } = map.project(stop.coordinates);
     const overshoot = (at: number, max: number) => Math.min(at - STOP_MARGIN, Math.max(0, at - (max - STOP_MARGIN)));
     const dx = overshoot(x, clientWidth - right);
     const dy = overshoot(y, clientHeight - bottom);
-    if (dx || dy) map.panBy([dx, dy]);
+    if (dx || dy) {
+      const id = ++activePan;
+      map.panBy([dx, dy]);
+      map.once("moveend", () => {
+        if (activePan === id) activePan = 0;
+      });
+    }
   }
 
   function showStop(stop: SelectedStop): void {
@@ -129,6 +136,10 @@ export function createStopPanel(map: any): StopPanel {
     const { stop } = getSelection();
     const { bottom } = coveredPadding();
     if (!stop || !previousHeight || bottom <= previousHeight) return;
+    if (activePan) {
+      revealStop(stop);
+      return;
+    }
     const { clientWidth, clientHeight } = map.getContainer();
     const { x, y } = map.project(stop.coordinates);
     const wasInView = x >= 0 && x <= clientWidth && y >= 0 && y <= clientHeight - previousHeight;

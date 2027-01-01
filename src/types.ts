@@ -15,10 +15,31 @@ export interface VehicleProps {
   route: string;
   headsign: string;
   vehicle: string;
+  tripId: string | null;
   nextStop: string;
   delayMin: number | null;
   ageSec: number | null;
   bearing: number | null;
+}
+
+export interface Arrival {
+  tripId: string;
+  /** Same `vehicle` value as in /api/vehicles properties, or null when the trip has no live vehicle yet. */
+  vehicle: string | null;
+  headsign: string;
+  /** Predicted arrival time (Unix timestamp, seconds). */
+  time: number;
+  /** Schedule deviation in seconds (positive = late, negative = early), or null. */
+  delaySec: number | null;
+  delayMin: number | null;
+}
+
+export interface ArrivalsResponse {
+  stop: string;
+  route: string;
+  /** Feed timestamp (Unix timestamp, seconds). */
+  updated: number;
+  arrivals: Arrival[];
 }
 
 export interface StopProps {

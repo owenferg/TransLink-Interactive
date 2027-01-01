@@ -6,7 +6,10 @@ import { readFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 
-const { FeedMessage } = GtfsRealtimeBindings.transit_realtime;
+const { FeedMessage, TripDescriptor, TripUpdate } = GtfsRealtimeBindings.transit_realtime;
+const TRIP_CANCELED = TripDescriptor.ScheduleRelationship.CANCELED;
+const STOP_SKIPPED = TripUpdate.StopTimeUpdate.ScheduleRelationship.SKIPPED;
+const STOP_NO_DATA = TripUpdate.StopTimeUpdate.ScheduleRelationship.NO_DATA;
 const PORT = Number(process.env.PORT ?? 5173);
 const KEY = process.env.TRANSLINK_API_KEY;
 const CACHE_MS = 15_000;
@@ -45,44 +48,162 @@ async function getFeed(name) {
   return FeedMessage.decode(new Uint8Array(await res.arrayBuffer()));
 }
 
-let cache = { at: 0, body: null };
+const cleanHeadsign = (headsign, routeName) =>
+  headsign && headsign.split(" ")[0].replace(/^0+/, "") === routeName
+    ? headsign.replace(/^\S+\s+/, "")
+    : headsign ?? "";
+
+const vehicleLabel = (vd) => vd?.label || vd?.id || "";
+
+function parseArrivalsParams(url) {
+  const stop = (url.searchParams.get("stop") ?? "").trim();
+  const route = (url.searchParams.get("route") ?? "").trim();
+  if (!stop || !route || stop.length > 32 || route.length > 64 || !/^[A-Za-z0-9_-]+$/.test(stop)) {
+    return null;
+  }
+  return { stop, route };
+}
+
+let realtimeCache = { at: 0, data: null };
+let realtimeInflight = null;
+async function realtime() {
+  if (realtimeCache.data && Date.now() - realtimeCache.at < CACHE_MS) return realtimeCache.data;
+  if (realtimeInflight) return realtimeInflight;
+  realtimeInflight = (async () => {
+    const [pos, upd] = await Promise.all([getFeed("gtfsposition"), getFeed("gtfsrealtime")]);
+    const posNow = Number(pos.header.timestamp) || Math.floor(Date.now() / 1000);
+    const updNow = Number(upd.header.timestamp) || posNow;
+
+    const posByTrip = new Map();
+    for (const e of pos.entity) {
+      const v = e.vehicle;
+      if (!v?.position) continue;
+      const tripId = v.trip?.tripId || "";
+      if (!tripId) continue;
+      posByTrip.set(tripId, {
+        vehicle: vehicleLabel(v.vehicle) || null,
+        currentStopSequence: Object.hasOwn(v, "currentStopSequence") ? v.currentStopSequence : null,
+        stopId: v.stopId || "",
+      });
+    }
+
+    const delayByTrip = {};
+    const arrivalsByKey = new Map();
+    for (const e of upd.entity) {
+      const tu = e.tripUpdate;
+      if (!tu) continue;
+      const tripId = tu.trip?.tripId || "";
+      const stus = tu.stopTimeUpdate ?? [];
+      if (tripId && stus.length) {
+        const firstStu = stus[0];
+        const d =
+          firstStu?.arrival && Object.hasOwn(firstStu.arrival, "delay")
+            ? firstStu.arrival.delay
+            : firstStu?.departure && Object.hasOwn(firstStu.departure, "delay")
+              ? firstStu.departure.delay
+              : null;
+        if (d != null) delayByTrip[tripId] = d;
+      }
+
+      if (!tripId || tu.trip?.scheduleRelationship === TRIP_CANCELED) continue;
+      const [routeId, rawHeadsign] = lookup.trips[tripId] ?? [tu.trip?.routeId, ""];
+      const routeName = lookup.routes[routeId]?.name;
+      if (!routeName) continue;
+
+      const live = posByTrip.get(tripId) ?? null;
+      const liveStopIdx = live?.stopId ? stus.findIndex((s) => s.stopId === live.stopId) : -1;
+      const headsign = cleanHeadsign(rawHeadsign, routeName);
+
+      for (let i = 0; i < stus.length; i++) {
+        const stu = stus[i];
+        if (!stu.stopId) continue;
+        const ssr = stu.scheduleRelationship;
+        if (ssr === STOP_SKIPPED || ssr === STOP_NO_DATA) continue;
+        if (live) {
+          if (live.currentStopSequence != null && Object.hasOwn(stu, "stopSequence") && stu.stopSequence < live.currentStopSequence) {
+            continue;
+          }
+          if (liveStopIdx > 0 && i < liveStopIdx) continue;
+        }
+        const arr = stu.arrival;
+        const dep = stu.departure;
+        const time =
+          (arr && Object.hasOwn(arr, "time") ? Number(arr.time) : 0) ||
+          (dep && Object.hasOwn(dep, "time") ? Number(dep.time) : 0);
+        if (!time || !Number.isFinite(time) || time < updNow) continue;
+        const delaySec =
+          arr && Object.hasOwn(arr, "delay")
+            ? arr.delay
+            : dep && Object.hasOwn(dep, "delay")
+              ? dep.delay
+              : null;
+        const key = `${stu.stopId}\0${routeName}`;
+        let list = arrivalsByKey.get(key);
+        if (!list) {
+          list = [];
+          arrivalsByKey.set(key, list);
+        }
+        list.push({
+          tripId,
+          vehicle: live?.vehicle ?? null,
+          headsign,
+          time,
+          delaySec,
+          delayMin: delaySec == null ? null : Math.round(delaySec / 60),
+        });
+      }
+    }
+    for (const list of arrivalsByKey.values()) {
+      list.sort((a, b) => a.time - b.time || a.tripId.localeCompare(b.tripId));
+    }
+
+    const features = [];
+    for (const e of pos.entity) {
+      const v = e.vehicle;
+      if (!v?.position) continue;
+      const tripId = v.trip?.tripId || "";
+      const [routeId, headsign, shapeId] = lookup.trips[tripId] ?? [v.trip?.routeId, ""];
+      const route = lookup.routes[routeId];
+      const delay = delayByTrip[tripId];
+      features.push({
+        type: "Feature",
+        properties: {
+          route: route?.name ?? "?",
+          // "99 UBC B-Line" -> "UBC B-Line", but keep e.g. "562 Walnut Grove" on interlined route 509.
+          headsign: cleanHeadsign(headsign, route?.name),
+          vehicle: vehicleLabel(v.vehicle),
+          tripId: tripId || null,
+          nextStop: lookup.stops[v.stopId] ?? "",
+          delayMin: delay == null ? null : Math.round(delay / 60),
+          ageSec: v.timestamp ? posNow - Number(v.timestamp) : null,
+          bearing: bearingOnShape(shapeId, v.position.longitude, v.position.latitude),
+        },
+        geometry: { type: "Point", coordinates: [v.position.longitude, v.position.latitude] },
+      });
+    }
+
+    const data = {
+      vehiclesBody: JSON.stringify({ type: "FeatureCollection", updated: posNow, features }),
+      updated: updNow,
+      arrivalsByKey,
+    };
+    realtimeCache = { at: Date.now(), data };
+    return data;
+  })().finally(() => {
+    realtimeInflight = null;
+  });
+  return realtimeInflight;
+}
+
 async function vehicles() {
-  if (cache.body && Date.now() - cache.at < CACHE_MS) return cache.body;
-  const [pos, upd] = await Promise.all([getFeed("gtfsposition"), getFeed("gtfsrealtime")]);
+  return (await realtime()).vehiclesBody;
+}
 
-  const delayByTrip = {};
-  for (const e of upd.entity) {
-    const stu = e.tripUpdate?.stopTimeUpdate?.[0];
-    const d = stu?.arrival?.delay ?? stu?.departure?.delay;
-    if (e.tripUpdate?.trip?.tripId && d != null) delayByTrip[e.tripUpdate.trip.tripId] = d;
-  }
-
-  const now = Number(pos.header.timestamp);
-  const features = [];
-  for (const e of pos.entity) {
-    const v = e.vehicle;
-    if (!v?.position) continue;
-    const tripId = v.trip?.tripId;
-    const [routeId, headsign, shapeId] = lookup.trips[tripId] ?? [v.trip?.routeId, ""];
-    const route = lookup.routes[routeId];
-    const delay = delayByTrip[tripId];
-    features.push({
-      type: "Feature",
-      properties: {
-        route: route?.name ?? "?",
-        // "99 UBC B-Line" → "UBC B-Line", but keep e.g. "562 Walnut Grove" on interlined route 509.
-        headsign: headsign.split(" ")[0].replace(/^0+/, "") === route?.name ? headsign.replace(/^\S+\s+/, "") : headsign,
-        vehicle: v.vehicle?.label ?? v.vehicle?.id ?? "",
-        nextStop: lookup.stops[v.stopId] ?? "",
-        delayMin: delay == null ? null : Math.round(delay / 60),
-        ageSec: v.timestamp ? now - Number(v.timestamp) : null,
-        bearing: bearingOnShape(shapeId, v.position.longitude, v.position.latitude),
-      },
-      geometry: { type: "Point", coordinates: [v.position.longitude, v.position.latitude] },
-    });
-  }
-  cache = { at: Date.now(), body: JSON.stringify({ type: "FeatureCollection", updated: now, features }) };
-  return cache.body;
+async function arrivals(stop, route) {
+  const data = await realtime();
+  const nowSec = Math.max(data.updated, Math.floor(Date.now() / 1000));
+  const list = (data.arrivalsByKey.get(`${stop}\0${route}`) ?? []).filter((a) => a.time >= nowSec).slice(0, 10);
+  return JSON.stringify({ stop, route, updated: data.updated, arrivals: list });
 }
 
 // Active alerts for SkyTrain / SeaBus / WCE (the only realtime info TransLink gives for them).
@@ -113,6 +234,15 @@ createServer(async (req, res) => {
     if (url.pathname === "/api/vehicles") {
       res.writeHead(200, { "Content-Type": "application/geo+json", "Cache-Control": "no-store" });
       return res.end(await vehicles());
+    }
+    if (url.pathname === "/api/arrivals") {
+      const params = parseArrivalsParams(url);
+      if (!params) {
+        res.writeHead(400, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        return res.end(JSON.stringify({ error: "Missing or invalid stop or route parameter" }));
+      }
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      return res.end(await arrivals(params.stop, params.route));
     }
     if (url.pathname === "/api/alerts") {
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });

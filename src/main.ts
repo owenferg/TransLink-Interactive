@@ -1,3 +1,4 @@
+import { createArrivalsView } from "./arrivals.js";
 import { registerBusIcons, registerTrainIcons } from "./icons.js";
 import { createLocateControl } from "./locate.js";
 import { createPopupBuilders } from "./popups.js";
@@ -132,6 +133,7 @@ map.on("load", async () => {
   });
 
   const stopPanel = createStopPanel(map);
+  const arrivals = createArrivalsView(stopPanel.detail);
   createLocateControl(map, { coveredPadding: stopPanel.coveredPadding, stops });
   createTextLink(stopPanel.detail);
 
@@ -315,6 +317,7 @@ map.on("load", async () => {
 
   async function refresh(): Promise<void> {
     refreshAlerts();
+    arrivals.refresh();
     try {
       const res = await fetch("/api/vehicles");
       if (!res.ok) throw new Error(String(res.status));
