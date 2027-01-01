@@ -35,7 +35,7 @@ export function createPopupBuilders(getAlerts: () => AlertState) {
 
     stops: (p: StopProps): string =>
       `<div class="pop-head"><span class="badge">#${p.code}</span><span>${p.name}</span></div>` +
-      `<div class="pop-meta">Text ${p.code} to 33333 for next departures</div>`,
+      `<div class="pop-meta">Text ${p.code} and bus # to 33333</div>`,
 
     trains: (p: TrainProps): string =>
       `<div class="pop-head"><span class="badge" style="${badgeStyle(p.color)}">${p.line}</span><span>${p.headsign}</span></div>` +
