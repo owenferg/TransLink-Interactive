@@ -1,4 +1,5 @@
 import { createArrivalsView } from "./arrivals.js";
+import { createBusHighlight, SELECTED_VEHICLE_LAYER } from "./highlight.js";
 import { registerBusIcons, registerTrainIcons } from "./icons.js";
 import { createPopupBuilders } from "./popups.js";
 import { clearSelection, selectStop } from "./selection.js";
@@ -172,6 +173,7 @@ map.on("load", async () => {
   );
 
   layerLabels();
+  createBusHighlight(map);
 
   let alerts: AlertState = { disrupted: new Map(), notices: new Map() };
   const getAlerts = () => alerts;
@@ -220,8 +222,9 @@ map.on("load", async () => {
   const popups = createPopupBuilders(getAlerts);
   const interactiveLayers = ["vehicles", "trains", "stops", "rapid-routes"] as const;
   type Interactive = (typeof interactiveLayers)[number];
-  const queryLayers = [...interactiveLayers, ...VEHICLE_LAYERS.map((id) => id + UNDER)];
-  const popupFor = (layerId: string) => popups[layerId.replace(UNDER, "") as Interactive];
+  const queryLayers = [...interactiveLayers, ...VEHICLE_LAYERS.map((id) => id + UNDER), SELECTED_VEHICLE_LAYER];
+  const popupFor = (layerId: string) =>
+    layerId === SELECTED_VEHICLE_LAYER ? popups.vehicles : popups[layerId.replace(UNDER, "") as Interactive];
   const canHover = window.matchMedia("(hover: hover)").matches;
   let pinned = false;
 
