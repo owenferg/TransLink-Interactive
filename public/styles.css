@@ -736,6 +736,17 @@ body {
   }
 }
 
+/* Just the icon on narrow phones, where the open legend reaches almost as far as the button */
+@media (max-width: 379px) {
+  .legend:not(.collapsed) ~ .follow-bus {
+    padding: 0 13px;
+  }
+
+  .legend:not(.collapsed) ~ .follow-bus span {
+    display: none;
+  }
+}
+
 @keyframes follow-bus-in {
   from {
     opacity: 0;
