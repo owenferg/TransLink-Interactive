@@ -63,6 +63,23 @@
       <div class="stop-hint" id="stop-hint"></div>
     </div>
   </section>
+  <button type="button" class="locate-btn" id="locate-btn" aria-label="Find nearest bus stop" title="Find nearest bus stop">
+    <svg class="locate-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <circle cx="12" cy="12" r="6.5"/>
+      <circle class="locate-icon-dot" cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>
+    </svg>
+    <svg class="locate-spinner" viewBox="0 0 24 24" aria-hidden="true" fill="none">
+      <circle cx="12" cy="12" r="8" stroke="currentColor" stroke-opacity="0.22" stroke-width="2.5"/>
+      <path d="M12 4a8 8 0 0 1 8 8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>
+    <span class="locate-label">Nearest stop</span>
+  </button>
+  <div class="locate-toast" id="locate-toast" hidden>
+    <span class="locate-toast-text" id="locate-toast-text"></span>
+    <button type="button" class="locate-toast-close" id="locate-toast-close" aria-label="Dismiss message">✕</button>
+  </div>
+  <div class="sr-only" id="locate-live" role="status" aria-live="polite" aria-atomic="true"></div>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
