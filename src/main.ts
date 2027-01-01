@@ -1,4 +1,5 @@
 import { registerBusIcons, registerTrainIcons } from "./icons.js";
+import { createLocateControl } from "./locate.js";
 import { createPopupBuilders } from "./popups.js";
 import { clearSelection, selectStop } from "./selection.js";
 import { createStopPanel, stopFromFeature } from "./stop-panel.js";
@@ -11,6 +12,7 @@ import type {
   PointFeature,
   RailAlert,
   RailData,
+  StopProps,
   VehicleProps,
 } from "./types.js";
 
@@ -84,8 +86,13 @@ function layerLabels(): void {
 const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
 
 map.on("load", async () => {
+  const stops = fetch("data/stops.geojson").then((r) => {
+    if (!r.ok) throw new Error(`stops: HTTP ${r.status}`);
+    return r.json() as Promise<FeatureCollection<StopProps>>;
+  });
   map.addSource("routes", { type: "geojson", data: "data/routes.geojson" });
-  map.addSource("stops", { type: "geojson", data: "data/stops.geojson" });
+  map.addSource("stops", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  stops.then((data) => map.getSource("stops").setData(data)).catch(() => {});
   map.addSource("vehicles", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
 
   map.addLayer({
@@ -125,6 +132,7 @@ map.on("load", async () => {
   });
 
   const stopPanel = createStopPanel(map);
+  createLocateControl(map, { coveredPadding: stopPanel.coveredPadding, stops });
   createTextLink(stopPanel.detail);
 
   registerBusIcons(map);
