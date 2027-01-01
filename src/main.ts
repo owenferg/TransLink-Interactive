@@ -244,15 +244,15 @@ map.on("load", async () => {
       [e.point.x + pad, e.point.y + pad],
     ];
     const hits = map.queryRenderedFeatures(box, { layers: queryLayers });
-    const hit = hits[0];
+    // Several things can be in reach of a tap (a bus at a stop, stops across the street), so take the closest
+    const distance = (f: any) => map.project(f.geometry.coordinates).dist(e.point);
+    const points = hits.filter((f: any) => f.geometry.type === "Point");
+    const hit = points.length ? points.reduce((a: any, b: any) => (distance(b) < distance(a) ? b : a)) : hits[0];
     if (!hit || hit.layer.id === "stops") {
       pinned = false;
       popup.remove();
-      if (!hit) return clearSelection();
-      // Stops on either side of a street can both be in reach of a tap, so take the closest
-      const distance = (f: any) => map.project(f.geometry.coordinates).dist(e.point);
-      const stops = hits.filter((f: any) => f.layer.id === "stops");
-      selectStop(stopFromFeature(stops.reduce((a: any, b: any) => (distance(b) < distance(a) ? b : a))));
+      if (hit) selectStop(stopFromFeature(hit));
+      else clearSelection();
       return;
     }
     const coords = hit.geometry.type === "Point" ? hit.geometry.coordinates : e.lngLat;
