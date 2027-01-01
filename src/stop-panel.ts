@@ -98,7 +98,7 @@ export function createStopPanel(map: any): StopPanel {
       }),
     );
     el("stop-empty").hidden = hasBuses;
-    hint.textContent = `Text ${stop.code} to 33333 for next departures`;
+    hint.textContent = `Text ${stop.code} and bus # to 33333`;
     panel.hidden = false;
     el("stop-body").scrollTop = 0;
     routes.scrollLeft = 0;

@@ -87,6 +87,17 @@ function layerLabels(): void {
   }
 }
 
+// On phones the map credits start open, over the legend button. Close them as soon as they appear;
+// the "i" button still opens them.
+function collapseCredits(): void {
+  const credits = map.getContainer().querySelector(".maplibregl-ctrl-attrib.maplibregl-compact-show");
+  if (!credits) return;
+  credits.classList.remove("maplibregl-compact-show");
+  credits.removeAttribute("open");
+  map.off("sourcedata", collapseCredits);
+}
+if (window.innerWidth <= 640) map.on("sourcedata", collapseCredits);
+
 const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
 
 map.on("load", async () => {
