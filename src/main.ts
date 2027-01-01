@@ -1,4 +1,5 @@
 import { createArrivalsView } from "./arrivals.js";
+import { createBusFollower } from "./follow.js";
 import { createBusHighlight, SELECTED_VEHICLE_LAYER } from "./highlight.js";
 import { registerBusIcons, registerTrainIcons } from "./icons.js";
 import { createLocateControl } from "./locate.js";
@@ -23,6 +24,7 @@ declare const maplibregl: any;
 const DISRUPT_EFFECTS = new Set(["NO_SERVICE", "SIGNIFICANT_DELAYS", "DETOUR"]);
 const REFRESH_MS = 20_000;
 const GLIDE_MS = 2_000;
+const glideEase = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 const map = new maplibregl.Map({
   container: "map",
@@ -135,6 +137,7 @@ map.on("load", async () => {
 
   const stopPanel = createStopPanel(map);
   const arrivals = createArrivalsView(stopPanel.detail);
+  const busFollower = createBusFollower(map, stopPanel.coveredPadding);
   createLocateControl(map, { coveredPadding: stopPanel.coveredPadding, stops });
   createTextLink(stopPanel.detail);
 
@@ -290,7 +293,7 @@ map.on("load", async () => {
     const start = performance.now();
     const step = (now: number) => {
       const t = Math.min(1, (now - start) / GLIDE_MS);
-      const ease = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      const ease = glideEase(t);
       shown.clear();
       for (const { f, from, to } of legs) {
         f.geometry.coordinates = [
@@ -325,6 +328,7 @@ map.on("load", async () => {
       const res = await fetch("/api/vehicles");
       if (!res.ok) throw new Error(String(res.status));
       const data: FeatureCollection<VehicleProps> = await res.json();
+      busFollower.busesMoving(data.features, { duration: GLIDE_MS, easing: glideEase });
       animateTo(data.features);
       error = null;
     } catch (err) {
