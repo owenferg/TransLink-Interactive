@@ -98,7 +98,6 @@ export function createStopPanel(map: any): StopPanel {
       }),
     );
     el("stop-empty").hidden = hasBuses;
-    hint.hidden = !hasBuses || !stop.code;
     hint.textContent = `Text ${stop.code} to 33333 for next departures`;
     panel.hidden = false;
     el("stop-body").scrollTop = 0;
@@ -123,6 +122,7 @@ export function createStopPanel(map: any): StopPanel {
       if (selected) chip.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
     detail.hidden = route === null;
+    hint.hidden = route !== null || !stop?.code || !stop.routes.length;
   });
 
   el("stop-close").addEventListener("click", clearSelection);
