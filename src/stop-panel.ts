@@ -1,4 +1,4 @@
-import { clearSelection, subscribe, toggleRoute } from "./selection.js";
+import { clearSelection, getSelection, subscribe, toggleRoute } from "./selection.js";
 import type { SelectedStop } from "./selection.js";
 import type { PointFeature, StopProps } from "./types.js";
 
@@ -62,15 +62,22 @@ export function createStopPanel(map: any): StopPanel {
   }
 
   // Pans just enough to bring the stop out from under the panel
+  let activePan = 0;
   function revealStop(stop: SelectedStop): void {
-    if (map.isMoving()) return; // whoever is moving the map decides where it ends up
+    if (map.isMoving() && !activePan) return; // whoever is moving the map decides where it ends up
     const { clientWidth, clientHeight } = map.getContainer();
     const { right, bottom } = coveredPadding();
     const { x, y } = map.project(stop.coordinates);
     const overshoot = (at: number, max: number) => Math.min(at - STOP_MARGIN, Math.max(0, at - (max - STOP_MARGIN)));
     const dx = overshoot(x, clientWidth - right);
     const dy = overshoot(y, clientHeight - bottom);
-    if (dx || dy) map.panBy([dx, dy]);
+    if (dx || dy) {
+      const id = ++activePan;
+      map.panBy([dx, dy]);
+      map.once("moveend", () => {
+        if (activePan === id) activePan = 0;
+      });
+    }
   }
 
   function showStop(stop: SelectedStop): void {
@@ -123,9 +130,29 @@ export function createStopPanel(map: any): StopPanel {
     if (e.key === "Escape") clearSelection();
   });
 
-  // Lets the stylesheet lift the legend and map attribution above the sheet
+  // When the sheet grows over a stop that was in view above it, moves the stop back into view.
+  // A stop the user has panned away from stays where it is.
+  function keepStopAbove(previousHeight: number): void {
+    const { stop } = getSelection();
+    const { bottom } = coveredPadding();
+    if (!stop || !previousHeight || bottom <= previousHeight) return;
+    if (activePan) {
+      revealStop(stop);
+      return;
+    }
+    const { clientWidth, clientHeight } = map.getContainer();
+    const { x, y } = map.project(stop.coordinates);
+    const wasInView = x >= 0 && x <= clientWidth && y >= 0 && y <= clientHeight - previousHeight;
+    if (wasInView && y > clientHeight - bottom - STOP_MARGIN) revealStop(stop);
+  }
+
+  let height = 0;
   new ResizeObserver(() => {
-    document.documentElement.style.setProperty("--stop-panel-height", `${panel.offsetHeight}px`);
+    const previousHeight = height;
+    height = panel.offsetHeight;
+    // Lets the stylesheet lift the legend and map attribution above the sheet
+    document.documentElement.style.setProperty("--stop-panel-height", `${height}px`);
+    keepStopAbove(previousHeight);
   }).observe(panel);
 
   return { detail, coveredPadding };

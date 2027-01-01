@@ -1,3 +1,4 @@
+import { createArrivalsView } from "./arrivals.js";
 import { registerBusIcons, registerTrainIcons } from "./icons.js";
 import { createPopupBuilders } from "./popups.js";
 import { clearSelection, selectStop } from "./selection.js";
@@ -123,7 +124,8 @@ map.on("load", async () => {
     },
   });
 
-  createStopPanel(map);
+  const stopPanel = createStopPanel(map);
+  const arrivals = createArrivalsView(stopPanel.detail);
 
   registerBusIcons(map);
   map.addLayer({
@@ -305,6 +307,7 @@ map.on("load", async () => {
 
   async function refresh(): Promise<void> {
     refreshAlerts();
+    arrivals.refresh();
     try {
       const res = await fetch("/api/vehicles");
       if (!res.ok) throw new Error(String(res.status));
